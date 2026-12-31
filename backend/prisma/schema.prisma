@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ApplicationStatus {
+  WISHLIST
+  APPLIED
+  ASSESSMENT
+  INTERVIEW
+  HR_ROUND
+  OFFER
+  REJECTED
+  WITHDRAWN
+}
+
+enum JobType {
+  FULL_TIME
+  PART_TIME
+  INTERNSHIP
+  CONTRACT
+  FREELANCE
+}
+
+enum WorkMode {
+  ONSITE
+  REMOTE
+  HYBRID
+}
+
+enum ApplicationSource {
+  LINKEDIN
+  NAUKRI
+  INDEED
+  WELLFOUND
+  COMPANY_SITE
+  REFERRAL
+  OTHER
+}
+
+enum InterviewRound {
+  PHONE_SCREEN
+  TECHNICAL
+  SYSTEM_DESIGN
+  ASSIGNMENT
+  BEHAVIORAL
+  HIRING_MANAGER
+  HR_FINAL
+  OTHER
+}
+
+enum InterviewOutcome {
+  PENDING
+  PASSED
+  FAILED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ReminderType {
+  FOLLOW_UP
+  INTERVIEW_PREP
+  DEADLINE
+  GENERAL
+}
+
+model User {
+  id            String           @id @default(uuid())
+  name          String
+  email         String           @unique
+  password      String
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  applications  JobApplication[]
+  resumes       Resume[]
+  interviews    Interview[]
+  reminders     Reminder[]
+  notifications Notification[]
+  preferences   UserPreferences?
+}
+
+model UserPreferences {
+  id                    String    @id @default(uuid())
+  userId                String    @unique
+  emailRemindersEnabled Boolean   @default(false)
+  inAppRemindersEnabled Boolean   @default(true)
+  followUpDefaultDays   Int       @default(7)
+  defaultWorkMode       WorkMode?
+  weeklyGoal            Int       @default(10)
+  targetRole            String?
+  timezone              String    @default("UTC")
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Resume {
+  id               String           @id @default(uuid())
+  userId           String
+  name             String
+  originalFilename String
+  storageKey       String           @unique
+  mimeType         String
+  fileSizeBytes    Int
+  version          Int              @default(1)
+  versionGroupId   String           @default(uuid())
+  isDefault        Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications     JobApplication[]
+
+  @@index([userId, versionGroupId])
+  @@index([userId, createdAt])
+}
+
+model JobApplication {
+  id             String                     @id @default(uuid())
+  userId         String
+  companyName    String
+  jobTitle       String
+  jobDescription String?
+  location       String?
+  jobType        JobType                    @default(FULL_TIME)
+  workMode       WorkMode                   @default(REMOTE)
+  salaryRange    String?
+  jobUrl         String?
+  source         ApplicationSource          @default(COMPANY_SITE)
+  appliedDate    DateTime?
+  status         ApplicationStatus          @default(WISHLIST)
+  resumeId       String?
+  recruiterName  String?
+  recruiterEmail String?
+  notes          String?
+  createdAt      DateTime                   @default(now())
+  updatedAt      DateTime                   @updatedAt
+  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume         Resume?                    @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  statusHistory  ApplicationStatusHistory[]
+  interviews     Interview[]
+  reminders      Reminder[]
+
+  @@index([userId, status])
+  @@index([userId, appliedDate])
+  @@index([userId, companyName])
+  @@index([userId, source])
+  @@index([userId, createdAt])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid())
+  applicationId String
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  note          String?
+  changedAt     DateTime           @default(now())
+  application   JobApplication     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, changedAt])
+}
+
+model Interview {
+  id               String           @id @default(uuid())
+  userId           String
+  applicationId    String
+  title            String
+  round            InterviewRound   @default(TECHNICAL)
+  scheduledAt      DateTime
+  durationMinutes  Int              @default(60)
+  meetingUrl       String?
+  interviewerName  String?
+  interviewerEmail String?
+  notes            String?
+  questionsAsked   String?
+  feedback         String?
+  outcome          InterviewOutcome @default(PENDING)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application      JobApplication   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([userId, scheduledAt])
+  @@index([applicationId, scheduledAt])
+}
+
+model Reminder {
+  id            String          @id @default(uuid())
+  userId        String
+  applicationId String?
+  title         String
+  description   String?
+  dueAt         DateTime
+  type          ReminderType    @default(FOLLOW_UP)
+  isCompleted   Boolean         @default(false)
+  completedAt   DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application   JobApplication? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, dueAt])
+  @@index([userId, isCompleted])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("REMINDER")
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
